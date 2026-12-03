@@ -1,3 +1,8 @@
+# Unreleased
+
+- [fixed] Fixed query-to-pipeline conversion for cursors on descending and
+  mixed-direction orderings. (#16838)
+
 # 13.3.0
 
 - [changed] Window functions in Pipelines are now Generally Available (GA).

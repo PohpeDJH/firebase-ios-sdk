@@ -641,31 +641,31 @@ std::shared_ptr<api::Expr> WhereConditionsFromCursor(
         std::make_shared<api::Constant>(model::DeepClone(pos->values[i])));
   }
 
-  std::string func_name = is_before ? "less_than" : "greater_than";
-  std::string func_inclusive_name =
-      is_before ? "less_than_or_equal" : "greater_than_or_equal";
-
   std::vector<std::shared_ptr<api::Expr>> or_conditions;
   for (size_t sub_end = 1; sub_end <= cursors.size(); ++sub_end) {
     std::vector<std::shared_ptr<api::Expr>> conditions;
-    for (size_t index = 0; index < sub_end; ++index) {
-      if (index < sub_end - 1) {
-        conditions.push_back(std::make_shared<api::FunctionExpr>(
-            "equal", std::vector<std::shared_ptr<api::Expr>>{
-                         orderings[index].expr_shared(), cursors[index]}));
-      } else if (bound.inclusive() && sub_end == cursors.size()) {
-        // For an inclusive bound, only the comparison on the last cursor
-        // component may also match a value equal to the cursor.
-        conditions.push_back(std::make_shared<api::FunctionExpr>(
-            func_inclusive_name,
-            std::vector<std::shared_ptr<api::Expr>>{
-                orderings[index].expr_shared(), cursors[index]}));
-      } else {
-        conditions.push_back(std::make_shared<api::FunctionExpr>(
-            func_name, std::vector<std::shared_ptr<api::Expr>>{
-                           orderings[index].expr_shared(), cursors[index]}));
-      }
+    const size_t last = sub_end - 1;
+    for (size_t index = 0; index < last; ++index) {
+      conditions.push_back(std::make_shared<api::FunctionExpr>(
+          "equal", std::vector<std::shared_ptr<api::Expr>>{
+                       orderings[index].expr_shared(), cursors[index]}));
     }
+
+    const auto& ordering = orderings[last];
+    const bool descending =
+        ordering.direction() == api::Ordering::Direction::DESCENDING;
+    const bool use_less_than = is_before != descending;
+    // Only the comparison on the final cursor component can be inclusive.
+    const bool inclusive = bound.inclusive() && sub_end == cursors.size();
+    const char* comparison;
+    if (use_less_than) {
+      comparison = inclusive ? "less_than_or_equal" : "less_than";
+    } else {
+      comparison = inclusive ? "greater_than_or_equal" : "greater_than";
+    }
+    conditions.push_back(std::make_shared<api::FunctionExpr>(
+        comparison, std::vector<std::shared_ptr<api::Expr>>{
+                        ordering.expr_shared(), cursors[last]}));
 
     if (conditions.size() == 1) {
       or_conditions.push_back(conditions[0]);

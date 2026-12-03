@@ -403,6 +403,39 @@ TEST(PipelineUtilTest, ToPipelineStagesCursorsMatchQuerySemantics) {
   }
 }
 
+TEST(PipelineUtilTest, ToPipelineStagesDescendingCursorsMatchQuerySemantics) {
+  const auto docs = CursorTestDocs();
+  const auto by_a_desc =
+      testutil::Query("k").AddingOrderBy(testutil::OrderBy("a", "desc"));
+  const auto by_a_desc_b_asc = by_a_desc.AddingOrderBy(testutil::OrderBy("b"));
+  // The implicit document-key direction follows the last explicit ordering.
+  const PipelineInputOutputVector descending{docs[4], docs[3], docs[2], docs[1],
+                                             docs[0]};
+  const PipelineInputOutputVector mixed{docs[4], docs[1], docs[2], docs[3],
+                                        docs[0]};
+
+  for (bool inclusive : {true, false}) {
+    const auto check = [&](const Query& query, const Bound& bound,
+                           const PipelineInputOutputVector& ordered_docs) {
+      const auto start = query.StartingAt(bound);
+      EXPECT_THAT(RunQueryAsPipeline(start, docs),
+                  ReturnsDocs(QueryMatches(start, ordered_docs)))
+          << start.ToString();
+      const auto end = query.EndingAt(bound);
+      EXPECT_THAT(RunQueryAsPipeline(end, docs),
+                  ReturnsDocs(QueryMatches(end, ordered_docs)))
+          << end.ToString();
+    };
+    check(by_a_desc, Bound::FromValue(testutil::Array(2), inclusive),
+          descending);
+    check(by_a_desc,
+          Bound::FromValue(testutil::Array(2, KeyRef("k/3")), inclusive),
+          descending);
+    check(by_a_desc_b_asc, Bound::FromValue(testutil::Array(2, 2), inclusive),
+          mixed);
+  }
+}
+
 TEST(PipelineUtilTest,
      ToPipelineStagesRejectsCursorWithMoreValuesThanOrderings) {
   // The API rejects such cursors, so this only guards the conversion against
